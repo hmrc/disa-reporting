@@ -30,8 +30,8 @@ import scala.util.control.NonFatal
 
 @Singleton
 class MonthlyReconciliationReportController @Inject() (
-  cc:      ControllerComponents,
-  service: MonthlyReconciliationReportService
+  cc:          ControllerComponents,
+  service:     MonthlyReconciliationReportService
 )(implicit ec: ExecutionContext)
     extends BackendController(cc)
     with Logging:
