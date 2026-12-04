@@ -1,2 +1,3 @@
 # microservice specific routes
 
+GET    /monthly/:zReference/:taxYear/:month/results    uk.gov.hmrc.disareporting.controllers.MonthlyReconciliationReportController.getMonthlyReport(zReference: String, taxYear: String, month: String, cursor: Option[String], limit: Int ?= 200)

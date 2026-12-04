@@ -17,9 +17,16 @@
 package uk.gov.hmrc.disareporting.config
 
 import javax.inject.{Inject, Singleton}
-import play.api.Configuration
+import uk.gov.hmrc.play.bootstrap.config.ServicesConfig
 
 @Singleton
-class AppConfig @Inject() (config: Configuration):
+class AppConfig @Inject() (config: ServicesConfig):
 
-  val appName: String = config.get[String]("appName")
+  val appName:         String = config.getString("appName")
+  lazy val hipBaseUrl: String = config.baseUrl("hip")
+
+  val monthlyReconciliationReportBearerToken: String =
+    config.getConfString(
+      "hip.monthlyReconciliationReportBearerToken",
+      throw new IllegalStateException("Missing HIP monthly reconciliation report bearer token")
+    )
