@@ -22,6 +22,7 @@ import org.scalatest.wordspec.AnyWordSpec
 import org.scalatestplus.play.guice.GuiceOneServerPerSuite
 import play.api.Application
 import play.api.inject.guice.GuiceApplicationBuilder
+import uk.gov.hmrc.disareporting.utils.InjectorSupport
 import scala.concurrent.ExecutionContext.Implicits.global
 import uk.gov.hmrc.http.client.HttpClientV2
 import uk.gov.hmrc.http.{StringContextOps, HttpReads, HeaderCarrier}
@@ -32,9 +33,10 @@ class HealthEndpointIntegrationSpec
      with Matchers
      with ScalaFutures
      with IntegrationPatience
-     with GuiceOneServerPerSuite:
+     with GuiceOneServerPerSuite
+     with InjectorSupport:
 
-  private val httpClient = app.injector.instanceOf[HttpClientV2]
+  private val httpClient = inject[HttpClientV2]
   private val baseUrl  = s"http://localhost:$port"
 
   override def fakeApplication(): Application =

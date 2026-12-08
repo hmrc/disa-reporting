@@ -23,7 +23,7 @@ Test / fork := true
 
 addCommandAlias("prePrChecks", ";scalafmtCheckAll;scalafmtSbtCheck")
 
-addCommandAlias("precommit", ";scalafmtAll;coverage;test;it/test;coverageReport")
+addCommandAlias("precommit", ";scalafmtAll;scalafmtSbt;coverage;test;it/test;coverageReport")
 
 lazy val it = project
   .enablePlugins(PlayScala)
