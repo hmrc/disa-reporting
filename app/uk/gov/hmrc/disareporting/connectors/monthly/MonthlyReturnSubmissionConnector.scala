@@ -14,30 +14,32 @@
  * limitations under the License.
  */
 
-package uk.gov.hmrc.disareporting.connectors
+package uk.gov.hmrc.disareporting.connectors.monthly
 
 import play.api.http.HeaderNames.AUTHORIZATION
+import play.api.http.Status.OK
 import uk.gov.hmrc.disareporting.config.AppConfig
+import uk.gov.hmrc.disareporting.models.ReportingPeriod
 import uk.gov.hmrc.http.HttpReads.Implicits.readRaw
-import uk.gov.hmrc.http.client.HttpClientV2
 import uk.gov.hmrc.http.*
+import uk.gov.hmrc.http.client.HttpClientV2
 
 import javax.inject.{Inject, Singleton}
 import scala.concurrent.{ExecutionContext, Future}
 
 @Singleton
-class MonthlyReconciliationReportHipConnector @Inject() (httpClient: HttpClientV2, appConfig: AppConfig)(implicit ec: ExecutionContext):
-
-  def getMonthlyReport(
-    zReference:  String,
-    taxYear:     String,
-    month:       String,
-    cursor:      Option[String],
-    limit:       Int
-  )(implicit hc: HeaderCarrier): Future[HttpResponse] =
-    val queryParams = Seq("limit" -> limit.toString) ++ cursor.map("cursor" -> _)
+class MonthlyReturnSubmissionConnector @Inject() (httpClient: HttpClientV2, appConfig: AppConfig)(implicit ec: ExecutionContext) {
+  def getReportingPeriod(zReference: String)(implicit hc: HeaderCarrier): Future[ReportingPeriod] =
     httpClient
-      .get(url"${appConfig.hipBaseUrl}/monthly/$zReference/$taxYear/$month/results")
-      .setHeader(AUTHORIZATION -> s"Bearer ${appConfig.monthlyReconciliationReportBearerToken}")
-      .transform(_.withQueryStringParameters(queryParams*))
+      .get(url"${appConfig.submissionBaseUrl}/disa-returns-submission/monthly/$zReference/reporting-status")
+      .setHeader(AUTHORIZATION -> appConfig.internalAuthToken)
       .execute[HttpResponse]
+      .map { response =>
+        response.status match {
+          case OK =>
+            response.json.as[ReportingPeriod]
+          case status =>
+            throw UpstreamErrorResponse(s"Submission reporting status returned $status", status)
+        }
+      }
+}

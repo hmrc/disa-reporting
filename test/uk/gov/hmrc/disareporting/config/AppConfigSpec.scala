@@ -16,9 +16,9 @@
 
 package uk.gov.hmrc.disareporting.config
 
-import org.scalatest.matchers.must.Matchers.mustBe
 import play.api.Configuration
 import uk.gov.hmrc.disareporting.utils.BaseSpec
+import uk.gov.hmrc.disareporting.utils.Constants.*
 import uk.gov.hmrc.play.bootstrap.config.ServicesConfig
 
 class AppConfigSpec extends BaseSpec {
@@ -27,11 +27,19 @@ class AppConfigSpec extends BaseSpec {
     "appName"                                                          -> "disa-reporting",
     "microservice.services.hip.host"                                   -> "localhost",
     "microservice.services.hip.port"                                   -> 12109,
-    "microservice.services.hip.monthlyReconciliationReportBearerToken" -> configuredToken
+    "microservice.services.hip.monthlyReconciliationReportBearerToken" -> configuredToken,
+    "microservice.services.disa-returns-submission.host"               -> "localhost",
+    "microservice.services.disa-returns-submission.port"               -> 12103,
+    "microservice.services.internal-auth.host"                         -> "localhost",
+    "microservice.services.internal-auth.port"                         -> 8470,
+    internalAuthTokenKey                                               -> "local-disa-reporting-internal-auth-token",
+    createInternalAuthTokenOnStartKey                                  -> true,
+    reportingCallbackBasicAuthUsernameKey                              -> "local-hip-user",
+    reportingCallbackBasicAuthPasswordKey                              -> "local-hip-password"
   )
 
   private val configuration = Configuration.from(configMap)
-  private val appConfig     = new AppConfig(new ServicesConfig(configuration))
+  private val appConfig     = new AppConfig(new ServicesConfig(configuration), configuration)
 
   "AppConfig" should {
 
@@ -45,6 +53,18 @@ class AppConfigSpec extends BaseSpec {
 
     "read the monthly reconciliation report bearer token" in {
       appConfig.monthlyReconciliationReportBearerToken mustBe configuredToken
+    }
+
+    "read submission and internal-auth URLs from their service entries" in {
+      appConfig.submissionBaseUrl mustBe "http://localhost:12103"
+      appConfig.internalAuthBaseUrl mustBe "http://localhost:8470"
+    }
+
+    "read callback credentials and top-level internal-auth settings" in {
+      appConfig.reportingCallbackUsername mustBe "local-hip-user"
+      appConfig.reportingCallbackPassword mustBe "local-hip-password"
+      appConfig.internalAuthToken mustBe "local-disa-reporting-internal-auth-token"
+      appConfig.createInternalAuthTokenOnStart mustBe true
     }
   }
 }

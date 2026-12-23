@@ -3,18 +3,62 @@
 
 This is the backend service for reconciliation reporting in Manage ISAs.
 
-`disa-returns` retrieves reports through this internal endpoint:
+## Reconciliation results
 
 ```http
 GET /monthly/:zReference/:taxYear/:month/results?cursor=:cursor&limit=:limit
 ```
 
 Reporting forwards the same path to its HIP target and passes pagination and error responses back to Returns.
-`cursor` is optional and `limit` defaults to 200.
+`cursor` is optional and `limit` defaults to 200; successful requests return `200` with reconciliation results.
 Reporting listens on port `12107` locally. Its HIP target is set under `microservice.services.hip` and defaults to
 `http://localhost:12109` for local runs.
 HIP requests use `Authorization: Bearer <token>` from `microservice.services.hip.monthlyReconciliationReportBearerToken`,
 which defaults to `test-bearer`.
+
+### Reconciliation callback
+
+Reporting accepts the callback with HTTP Basic Auth and no request body, then returns `204` after logging and storing report
+readiness for the current Submission period. Minimal request:
+
+```http
+POST /monthly/Z1234/callbacks/reconciliation/
+Authorization: Basic <base64(username:password)>
+```
+
+Callback report readiness expires at the reporting-window close supplied by Submission when it is still current.
+If resolution is after that close, Reporting derives the first monthly recurrence of the supplied UTC closing date/time
+at or after resolution.
+
+Errors use the standard JSON shape `{"code":"...","message":"..."}`, for example:
+`400 {"code":"INVALID_Z_REFERENCE","message":"Invalid Z-Reference"}`,
+`401 {"code":"UNAUTHORIZED","message":"Unauthorized"}`, and
+`403 {"code":"FORBIDDEN","message":"Forbidden"}`.
+Failures may also return `502 REPORTING_STATUS_UNAVAILABLE` or
+`500 INTERNAL_SERVER_ERROR` in the same JSON shape.
+
+### Test-only callback cleanup
+
+`POST /test-only/monthly/callbacks/reconciliation/cleanup` is a test-only endpoint with no auth. Pass a list of Z-References;
+it returns `204` after deleting all periods for those references, or `400` for an empty list or any invalid Z-Reference.
+
+```http
+POST /test-only/monthly/callbacks/reconciliation/cleanup
+Content-Type: application/json
+
+{"zReferences":["Z1234"]}
+```
+
+For cleanup, start Reporting with `sbt -Dapplication.router=testOnlyDoNotUseInAppConf.Routes run`. The monthly cleanup
+Bruno request removes callback records for its configured `zReference`.
+
+### Local Bruno setup
+
+Open `bruno/` and select the `Local` environment. Before requesting results, the reconciliation-results request generates
+a small fixture in the local HIP stub, replacing any fixture for that Z-Reference. Local Bruno variables `STUB_BASE`
+(`http://localhost:12109`) and `hipBearerToken` (`test-bearer`) match the local HIP defaults.
+A callback needs local MongoDB, Submission returning `taxYear`, `month`, `reportingWindowStart`, `reportingWindowEnd`,
+and `resolvedAt`, and Internal Auth with its test router enabled.
 
 ### License
 
