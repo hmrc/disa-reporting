@@ -1,0 +1,21 @@
+meta {
+  name: 01-204-cleanup-monthly-reconciliation-report-callbacks
+  type: http
+  seq: 1
+}
+
+post {
+  url: {{API_BASE}}/test-only/monthly/callbacks/reconciliation/cleanup
+  body: json
+  auth: none
+}
+
+body:json {
+  {
+    "zReferences": ["{{zReference}}"]
+  }
+}
+
+assert {
+  res.status: eq 204
+}

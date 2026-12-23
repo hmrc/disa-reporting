@@ -16,8 +16,9 @@
 
 package uk.gov.hmrc.disareporting.utils
 
-import org.scalatest.matchers.should.Matchers
-import org.scalatest.matchers.must.Matchers.mustBe
+import org.scalatest.BeforeAndAfterAll
+import org.scalatest.matchers.must.Matchers
 import org.scalatest.wordspec.AnyWordSpec
+import org.scalatestplus.mockito.MockitoSugar
 
-class BaseSpec extends AnyWordSpec with Matchers {}
+abstract class BaseSpec extends AnyWordSpec with Matchers with TestData with MockitoSugar with BeforeAndAfterAll {}

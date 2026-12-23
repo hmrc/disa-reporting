@@ -1,0 +1,15 @@
+meta {
+  name: 03-401-reject-callback-without-authentication
+  type: http
+  seq: 3
+}
+
+post {
+  url: {{API_BASE}}/monthly/{{zReference}}/callbacks/reconciliation/
+  body: none
+  auth: none
+}
+
+assert {
+  res.status: eq 401
+}

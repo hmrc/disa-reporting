@@ -1,0 +1,35 @@
+meta {
+  name: 01-200-get-reconciliation-results
+  type: http
+  seq: 1
+}
+
+get {
+  url: {{API_BASE}}/monthly/{{zReference}}/{{taxYear}}/{{month}}/results
+  body: none
+  auth: none
+}
+
+params:query {
+  ~cursor: {{cursor}}
+  limit: 200
+}
+
+assert {
+  res.status: eq 200
+}
+
+script:pre-request {
+  const generated = await bru.sendRequest({
+    method: "POST",
+    url: `${bru.interpolate("{{STUB_BASE}}")}/monthly/${bru.interpolate("{{zReference}}")}/reconciliation`,
+    headers: {
+      Authorization: `Bearer ${bru.interpolate("{{hipBearerToken}}")}`,
+      "Content-Type": "application/json"
+    },
+    data: { oversubscribed: 2, traceAndMatch: 1, failedEligibility: 1 },
+  });
+  if (generated.status !== 204) {
+    throw new Error(`Local HIP report generation failed with status ${generated.status}`);
+  }
+}

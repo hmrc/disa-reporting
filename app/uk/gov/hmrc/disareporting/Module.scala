@@ -18,14 +18,20 @@ package uk.gov.hmrc.disareporting
 
 import play.api.{Configuration, Environment}
 import play.api.inject.{Binding, Module => AppModule}
+import uk.gov.hmrc.disareporting.config.{InternalAuthTokenInitialiser, InternalAuthTokenInitialiserImpl}
 
 import java.time.Clock
+import uk.gov.hmrc.disareporting.validators.{RegexZReferenceValidator, ZReferenceValidator}
 
-class Module extends AppModule:
+class Module extends AppModule {
 
   override def bindings(
     environment:   Environment,
     configuration: Configuration
   ): Seq[Binding[_]] =
-    bind[Clock].toInstance(Clock.systemDefaultZone) :: // inject if current time needs to be controlled in unit tests
+    bind[AppInitialiser].toSelf.eagerly() ::
+      bind[InternalAuthTokenInitialiser].to[InternalAuthTokenInitialiserImpl] ::
+      bind[Clock].toInstance(Clock.systemDefaultZone) ::
+      bind[ZReferenceValidator].to[RegexZReferenceValidator] ::
       Nil
+}

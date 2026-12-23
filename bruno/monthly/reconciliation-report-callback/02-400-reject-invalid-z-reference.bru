@@ -1,0 +1,20 @@
+meta {
+  name: 02-400-reject-invalid-z-reference
+  type: http
+  seq: 2
+}
+
+post {
+  url: {{API_BASE}}/monthly/not-a-z-reference/callbacks/reconciliation/
+  body: none
+  auth: basic
+}
+
+auth:basic {
+  username: {{hipUsername}}
+  password: {{hipPassword}}
+}
+
+assert {
+  res.status: eq 400
+}

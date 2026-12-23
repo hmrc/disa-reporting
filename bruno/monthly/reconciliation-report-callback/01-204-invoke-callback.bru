@@ -1,0 +1,20 @@
+meta {
+  name: 01-204-invoke-callback
+  type: http
+  seq: 1
+}
+
+post {
+  url: {{API_BASE}}/monthly/{{zReference}}/callbacks/reconciliation/
+  body: none
+  auth: basic
+}
+
+auth:basic {
+  username: {{hipUsername}}
+  password: {{hipPassword}}
+}
+
+assert {
+  res.status: eq 204
+}

@@ -1,0 +1,19 @@
+meta {
+  name: 04-401-reject-malformed-basic-authentication
+  type: http
+  seq: 4
+}
+
+post {
+  url: {{API_BASE}}/monthly/{{zReference}}/callbacks/reconciliation/
+  body: none
+  auth: none
+}
+
+headers {
+  Authorization: Basic not-base64!
+}
+
+assert {
+  res.status: eq 401
+}
