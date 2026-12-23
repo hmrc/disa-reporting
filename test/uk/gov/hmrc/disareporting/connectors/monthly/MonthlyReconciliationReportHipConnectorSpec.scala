@@ -32,8 +32,8 @@ import scala.concurrent.duration.DurationInt
 
 class MonthlyReconciliationReportHipConnectorSpec extends BaseSpec with ActorSystemSpecSupport {
   private implicit val ec: ExecutionContext = ExecutionContext.global
-  private val baseUrl     = "http://localhost:8470"
-  private val reportUrl   = url"$baseUrl/monthly/Z9876/2026-27/SEP/results"
+  private val baseUrl   = "http://localhost:8470"
+  private val reportUrl = url"$baseUrl/monthly/Z9876/2026-27/SEP/results"
 
   private def setup(): (MonthlyReconciliationReportHipConnector, HttpClientV2, RequestBuilder) = {
     val client  = mock[HttpClientV2]

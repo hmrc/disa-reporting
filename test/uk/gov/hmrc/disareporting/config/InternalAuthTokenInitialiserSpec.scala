@@ -35,8 +35,8 @@ import scala.concurrent.duration.FiniteDuration
 class InternalAuthTokenInitialiserSpec extends BaseSpec with ActorSystemSpecSupport {
 
   private implicit val ec: ExecutionContext = ExecutionContext.global
-  private val serviceUrl  = "http://localhost:8470"
-  private val token       = "local-disa-reporting-internal-auth-token"
+  private val serviceUrl = "http://localhost:8470"
+  private val token      = "local-disa-reporting-internal-auth-token"
 
   private class TestFutures extends Futures {
     override def timeout[A](duration: FiniteDuration)(future: => Future[A]): Future[A]    = future
