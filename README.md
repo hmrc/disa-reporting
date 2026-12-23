@@ -37,6 +37,20 @@ Errors use the standard JSON shape `{"code":"...","message":"..."}`, for example
 Failures may also return `502 REPORTING_STATUS_UNAVAILABLE` or
 `500 INTERNAL_SERVER_ERROR` in the same JSON shape.
 
+### Read a stored reconciliation callback
+
+```http
+GET /monthly/:zReference/callbacks/reconciliation/latest
+```
+
+For example: `GET /monthly/Z1234/callbacks/reconciliation/latest`. Reporting normalises the Z-Reference and returns
+the newest reporting period with an unexpired callback. A `200` response contains `zReference`, `taxYear`, numeric
+`month`, `status` (`state` and UTC ISO 8601 `date`), and UTC ISO 8601 `expiresAt`.
+
+When no unexpired callback exists, the endpoint returns `404 CALLBACK_NOT_FOUND`. An invalid reference returns
+`400 INVALID_Z_REFERENCE`. General failures return `500 INTERNAL_SERVER_ERROR`. Errors use the standard
+`{"code":"...","message":"..."}` shape.
+
 ### Test-only callback cleanup
 
 `POST /test-only/monthly/callbacks/reconciliation/cleanup` is a test-only endpoint with no auth. Pass a list of Z-References;
@@ -59,6 +73,12 @@ a small fixture in the local HIP stub, replacing any fixture for that Z-Referenc
 (`http://localhost:12109`) and `hipBearerToken` (`test-bearer`) match the local HIP defaults.
 A callback needs local MongoDB, Submission returning `taxYear`, `month`, `reportingWindowStart`, `reportingWindowEnd`,
 and `resolvedAt`, and Internal Auth with its test router enabled.
+
+In `monthly/get-reconciliation-report-callback`, the existing callback POST is reused before the successful lookup. Set
+`zReference`, `hipUsername` and `hipPassword` as for other callback requests. Set `expectedCallbackTaxYear` and
+numeric `expectedCallbackMonth` to the period returned by Submission, and `missingCallbackZReference` to a valid,
+unused six-digit Z-Reference. Run the folder in order, or from `bruno/` run
+`bru run monthly/get-reconciliation-report-callback --env Local`.
 
 ### License
 

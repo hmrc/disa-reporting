@@ -1,0 +1,16 @@
+meta {
+  name: 02-404-callback-not-found
+  type: http
+  seq: 2
+}
+
+get {
+  url: {{API_BASE}}/monthly/{{missingCallbackZReference}}/callbacks/reconciliation/latest
+  body: none
+  auth: none
+}
+
+assert {
+  res.status: eq 404
+  res.body.code: eq CALLBACK_NOT_FOUND
+}

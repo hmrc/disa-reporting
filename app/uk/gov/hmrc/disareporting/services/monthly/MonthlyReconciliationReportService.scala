@@ -18,6 +18,7 @@ package uk.gov.hmrc.disareporting.services.monthly
 
 import play.api.Logging
 import uk.gov.hmrc.disareporting.connectors.monthly.{MonthlyReconciliationReportHipConnector, MonthlyReturnSubmissionConnector}
+import uk.gov.hmrc.disareporting.models.monthly.MonthlyReconciliationReportCallback
 import uk.gov.hmrc.disareporting.repositories.monthly.MonthlyReconciliationReportCallbackRepository
 import uk.gov.hmrc.http.{HeaderCarrier, HttpResponse}
 
@@ -43,6 +44,9 @@ class MonthlyReconciliationReportService @Inject() (
     limit:       Int
   )(implicit hc: HeaderCarrier): Future[HttpResponse] =
     connector.getMonthlyReport(zReference, taxYear, month, cursor, limit)
+
+  def getLatestMonthlyReportCallback(zReference: String): Future[Option[MonthlyReconciliationReportCallback]] =
+    repository.findLatestCallback(zReference)
 
   def handleMonthlyReportCallback(zReference: String)(implicit hc: HeaderCarrier): Future[Unit] =
     submissionConnector

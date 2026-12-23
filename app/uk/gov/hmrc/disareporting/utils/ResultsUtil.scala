@@ -21,15 +21,18 @@ import play.api.mvc.{Result, Results}
 import uk.gov.hmrc.disareporting.utils.Constants.*
 
 object ResultsUtil {
+  val callbackNotFound: Result =
+    Results.NotFound(errorJson(callbackNotFoundCode, callbackNotFoundMessage))
+
+  private def errorJson(code: String, message: String): JsObject =
+    Json.obj(errorCodeField -> code, errorMessageField -> message)
+
+  val internalServerError: Result =
+    Results.InternalServerError(errorJson(internalServerErrorCode, internalServerErrorMessage))
+
   val invalidZReference: Result =
     Results.BadRequest(errorJson(invalidZReferenceCode, invalidZReferenceMessage))
 
   val reportingStatusUnavailable: Result =
     Results.BadGateway(errorJson(reportingStatusUnavailableCode, reportingStatusUnavailableMessage))
-
-  val internalServerError: Result =
-    Results.InternalServerError(errorJson(internalServerErrorCode, internalServerErrorMessage))
-
-  private def errorJson(code: String, message: String): JsObject =
-    Json.obj(errorCodeField -> code, errorMessageField -> message)
 }

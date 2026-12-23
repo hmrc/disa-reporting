@@ -20,7 +20,7 @@ import play.api.Logging
 import play.api.libs.json.{Json, Reads}
 import play.api.mvc.*
 import uk.gov.hmrc.disareporting.services.monthly.MonthlyReconciliationReportService
-import uk.gov.hmrc.disareporting.utils.ResultsUtil
+import uk.gov.hmrc.disareporting.utils.ResultsUtil.*
 import uk.gov.hmrc.disareporting.validators.ZReferenceValidator
 import uk.gov.hmrc.play.bootstrap.backend.controller.BackendController
 
@@ -40,14 +40,14 @@ class MonthlyReconciliationReportCallbackTestOnlyController @Inject() (
   def cleanup: Action[CleanupRequest] = Action.async(parse.json[CleanupRequest]) { request =>
     val normalised = request.body.zReferences.map(zReferenceValidator.normalise)
     if (request.body.zReferences.isEmpty || normalised.exists(_.isEmpty)) {
-      Future.successful(ResultsUtil.invalidZReference)
+      Future.successful(invalidZReference)
     } else {
       service.deleteCallbacks(normalised.flatten.distinct).map(_ => NoContent).recover { case NonFatal(error) =>
         logger.warn(
           "[MonthlyReconciliationReportCallbackTestOnlyController][cleanup] Could not delete reconciliation callbacks",
           error
         )
-        ResultsUtil.internalServerError
+        internalServerError
       }
     }
   }
