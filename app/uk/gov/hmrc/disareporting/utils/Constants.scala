@@ -20,6 +20,8 @@ object Constants {
   val errorCodeField:    String = "code"
   val errorMessageField: String = "message"
 
+  val callbackNotFoundCode:              String = "CALLBACK_NOT_FOUND"
+  val callbackNotFoundMessage:           String = "Callback not found"
   val forbiddenCode:                     String = "FORBIDDEN"
   val forbiddenMessage:                  String = "Forbidden"
   val internalServerErrorCode:           String = "INTERNAL_SERVER_ERROR"

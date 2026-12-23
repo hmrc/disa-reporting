@@ -52,6 +52,40 @@ class MonthlyReconciliationReportCallbackRepository @Inject() (
       replaceIndexes = false
     ) {
 
+  private val fiscalMonthRankField = "fiscalMonthRank"
+
+  def findLatestCallback(zReference: String): Future[Option[MonthlyReconciliationReportCallback]] =
+    initialised.flatMap { _ =>
+      // Rotate calendar months so April sorts first and March sorts last within a tax year.
+      val fiscalMonthRank = BsonDocument(
+        "$mod" -> BsonArray(
+          BsonDocument(
+            "$add" -> BsonArray(
+              BsonString("$" + monthField),
+              BsonInt32(8)
+            )
+          ),
+          BsonInt32(12)
+        )
+      )
+      val pipeline: Seq[Bson] = Seq(
+        Aggregates.`match`(
+          Filters.and(
+            Filters.equal(zReferenceField, zReference),
+            Filters.gt(expiresAtField, BsonDateTime(Instant.now(clock).toEpochMilli))
+          )
+        ),
+        Aggregates.addFields(Field(fiscalMonthRankField, fiscalMonthRank)),
+        Aggregates.sort(Sorts.descending(taxYearField, fiscalMonthRankField)),
+        Aggregates.limit(1),
+        Aggregates.project(Projections.exclude(fiscalMonthRankField))
+      )
+
+      collection
+        .aggregate[MonthlyReconciliationReportCallback](pipeline)
+        .headOption()
+    }
+
   def upsertCallbackReceived(zReference: String, taxYear: String, month: Int, expiresAt: Instant): Future[Unit] = {
     val callbackAt    = Instant.now(clock).truncatedTo(MILLIS)
     val initialStatus = Codecs.toBson(MonthlyReconciliationReportCallbackStatus(MonthlyReconciliationReportState.CALLBACK_RECEIVED, callbackAt))

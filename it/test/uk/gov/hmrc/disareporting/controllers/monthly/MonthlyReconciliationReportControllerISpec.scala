@@ -21,6 +21,8 @@ import com.github.tomakehurst.wiremock.http.Fault
 import com.github.tomakehurst.wiremock.stubbing.Scenario
 import org.mongodb.scala.model.{IndexOptions, Indexes}
 import org.mongodb.scala.ObservableFuture
+import play.api.inject.bind
+import play.api.inject.guice.GuiceableModule
 import play.api.libs.json.Json
 import play.api.test.FakeRequest
 import play.api.test.Helpers.*
@@ -28,10 +30,15 @@ import uk.gov.hmrc.disareporting.BaseISpec
 import uk.gov.hmrc.http.test.WireMockSupport
 import uk.gov.hmrc.disareporting.utils.Constants.*
 
-import java.time.Instant
+import java.time.*
 import java.util.Base64
 
 class MonthlyReconciliationReportControllerISpec extends BaseISpec with WireMockSupport {
+
+  private val fixedNow = Instant.parse("2050-05-01T00:00:00Z")
+
+  override protected def bindingOverrides: Seq[GuiceableModule] =
+    Seq(bind[Clock].toInstance(Clock.fixed(fixedNow, ZoneOffset.UTC)))
 
   override protected def configOverrides: Map[String, Any] =
     Map(
@@ -49,7 +56,8 @@ class MonthlyReconciliationReportControllerISpec extends BaseISpec with WireMock
   private val callbackAuth =
     "Basic " + encodeBase64("local-hip-user:local-hip-password")
   private val reportingStatusPath = "/disa-returns-submission/monthly/Z9876/reporting-status"
-  private val callbackBody        = """{"taxYear":"2026-27","month":9,"reportingWindowStart":"2050-04-20T00:00:00Z","reportingWindowEnd":"2050-05-19T23:59:59Z","resolvedAt":"2050-05-19T23:59:59Z"}"""
+  private val callbackBody =
+    """{"taxYear":"2026-27","month":9,"reportingWindowStart":"2050-04-20T00:00:00Z","reportingWindowEnd":"2050-05-19T23:59:59Z","resolvedAt":"2050-05-19T23:59:59Z"}"""
 
   private def storedPeriods =
     await(reconciliationReportCallbackRepository.collection.find().toFuture()).map(row => (row.zReference, row.taxYear, row.month))
@@ -144,6 +152,94 @@ class MonthlyReconciliationReportControllerISpec extends BaseISpec with WireMock
     }
   }
 
+  "GET /monthly/:zReference/callbacks/reconciliation/latest" should {
+    val latestCallbackPath = "/monthly"
+
+    "return the latest live callback by fiscal chronology for the normalised reference without calling downstream services" in {
+      val expiresAt = Instant.parse("2050-05-19T23:59:59Z")
+      // Insert in deliberately non-chronological order: callback arrival time is not the period ordering.
+      await(reconciliationReportCallbackRepository.upsertCallbackReceived("Z9876", "2026-27", 4, expiresAt))
+      await(reconciliationReportCallbackRepository.upsertCallbackReceived("Z9876", "2025-26", 12, expiresAt))
+      await(reconciliationReportCallbackRepository.upsertCallbackReceived("Z9876", "2025-26", 3, expiresAt))
+      await(reconciliationReportCallbackRepository.upsertCallbackReceived("Z4321", "2026-27", 9, expiresAt))
+      await(reconciliationReportCallbackRepository.upsertCallbackReceived("Z2468", "2025-26", 12, expiresAt))
+      await(reconciliationReportCallbackRepository.upsertCallbackReceived("Z2468", "2025-26", 3, expiresAt))
+
+      Seq(
+        ("z9876", "Z9876", "2026-27", 4),
+        ("z4321", "Z4321", "2026-27", 9),
+        ("z2468", "Z2468", "2025-26", 3)
+      ).foreach {
+        case (reference, expectedReference, expectedTaxYear, expectedMonth) =>
+          val result = route(
+            app,
+            FakeRequest(GET, s"$latestCallbackPath/%20$reference%20/callbacks/reconciliation/latest")
+          ).get
+
+          status(result) mustBe OK
+          contentType(result) mustBe Some(JSON)
+          val body = contentAsJson(result)
+          (body \ "zReference").as[String] mustBe expectedReference
+          (body \ "taxYear").as[String] mustBe expectedTaxYear
+          (body \ "month").as[Int] mustBe expectedMonth
+          (body \ "status" \ "state").as[String] mustBe "CALLBACK_RECEIVED"
+          (body \ "status" \ "date").as[String] mustBe fixedNow.toString
+          (body \ "expiresAt").as[String] mustBe "2050-05-19T23:59:59Z"
+      }
+      storedPeriods.toSet mustBe Set(
+        ("Z9876", "2026-27", 4),
+        ("Z9876", "2025-26", 12),
+        ("Z9876", "2025-26", 3),
+        ("Z4321", "2026-27", 9),
+        ("Z2468", "2025-26", 12),
+        ("Z2468", "2025-26", 3)
+      )
+      verify(0, getRequestedFor(urlPathMatching("/disa-returns-submission/.*")))
+      verify(0, getRequestedFor(urlPathMatching("/monthly/.*")))
+    }
+
+    "ignore an expired latest callback and fall back to the latest live one, or return CALLBACK_NOT_FOUND when none is live" in {
+      val liveExpiry    = Instant.parse("2050-05-19T23:59:59Z")
+      val expiredExpiry = fixedNow
+      await(reconciliationReportCallbackRepository.upsertCallbackReceived("Z9876", "2025-26", 3, liveExpiry))
+      await(reconciliationReportCallbackRepository.upsertCallbackReceived("Z9876", "2026-27", 4, expiredExpiry))
+      await(reconciliationReportCallbackRepository.upsertCallbackReceived("Z5678", "2026-27", 4, expiredExpiry))
+      val expiredStillStored = await(
+        reconciliationReportCallbackRepository.collection.find().toFuture()
+      ).exists(row => row.zReference == "Z9876" && row.taxYear == "2026-27" && row.month == 4 && row.expiresAt == expiredExpiry)
+      expiredStillStored mustBe true
+
+      val fallback = route(app, FakeRequest(GET, "/monthly/Z9876/callbacks/reconciliation/latest")).get
+      status(fallback) mustBe OK
+      val fallbackBody = contentAsJson(fallback)
+      (fallbackBody \ "taxYear").as[String] mustBe "2025-26"
+      (fallbackBody \ "month").as[Int] mustBe 3
+
+      Seq(
+        "/monthly/Z4321/callbacks/reconciliation/latest",
+        "/monthly/Z5678/callbacks/reconciliation/latest"
+      ).foreach { path =>
+        val result = route(app, FakeRequest(GET, path)).get
+        status(result) mustBe NOT_FOUND
+        val error = contentAsJson(result)
+        (error \ errorCodeField).as[String] mustBe "CALLBACK_NOT_FOUND"
+        (error \ errorMessageField).as[String] must not be empty
+      }
+    }
+
+    "reject invalid references with the route error shape" in {
+      val result = route(app, FakeRequest(GET, "/monthly/nope/callbacks/reconciliation/latest")).get
+      status(result) mustBe BAD_REQUEST
+      val error = contentAsJson(result)
+      (error \ errorCodeField).as[String] mustBe "INVALID_Z_REFERENCE"
+      (error \ errorMessageField).as[String] must not be empty
+    }
+
+    "not expose the removed period-specific lookup route" in {
+      status(route(app, FakeRequest(GET, "/monthly/Z9876/callbacks/reconciliation/2026-27/9")).get) mustBe NOT_FOUND
+    }
+  }
+
   "POST /monthly/:zReference/callbacks/reconciliation/" should {
     "reject missing or malformed Basic authentication before validating the reference or calling Submission" in {
       val malformed = Seq(
@@ -197,6 +293,23 @@ class MonthlyReconciliationReportControllerISpec extends BaseISpec with WireMock
       storedPeriods mustBe Seq(("Z9876", "2026-27", 9))
       val stored = await(reconciliationReportCallbackRepository.collection.find().toFuture()).head
       stored.expiresAt mustBe Instant.parse("2050-05-19T23:59:59Z")
+      stored.status.date mustBe fixedNow
+
+      val callbackResult = route(
+        app,
+        FakeRequest(GET, "/monthly/%20z9876%20/callbacks/reconciliation/latest")
+      ).get
+      status(callbackResult) mustBe OK
+      contentType(callbackResult) mustBe Some(JSON)
+      val callback = contentAsJson(callbackResult)
+      (callback \ "zReference").as[String] mustBe "Z9876"
+      (callback \ "taxYear").as[String] mustBe "2026-27"
+      (callback \ "month").as[Int] mustBe 9
+      (callback \ "status" \ "state").as[String] mustBe "CALLBACK_RECEIVED"
+      (callback \ "status" \ "date").as[String] mustBe stored.status.date.toString
+      (callback \ "expiresAt").as[String] mustBe "2050-05-19T23:59:59Z"
+      verify(1, getRequestedFor(urlEqualTo(reportingStatusPath)))
+      verify(0, getRequestedFor(urlPathMatching("/monthly/.*")))
 
       stubFor(
         get(urlEqualTo(reportingStatusPath))
@@ -204,7 +317,9 @@ class MonthlyReconciliationReportControllerISpec extends BaseISpec with WireMock
             aResponse()
               .withStatus(OK)
               .withHeader(CONTENT_TYPE, JSON)
-              .withBody("""{"taxYear":"2026-27","month":9,"reportingWindowStart":"2050-04-20T00:00:00Z","reportingWindowEnd":"2050-05-19T23:59:59Z","resolvedAt":"2050-05-19T23:59:59Z"}""")
+              .withBody(
+                """{"taxYear":"2026-27","month":9,"reportingWindowStart":"2050-04-20T00:00:00Z","reportingWindowEnd":"2050-05-19T23:59:59Z","resolvedAt":"2050-05-19T23:59:59Z"}"""
+              )
           )
       )
       val refreshed = route(app, FakeRequest(POST, callbackPath).withHeaders(AUTHORIZATION -> callbackAuth)).get
@@ -219,7 +334,9 @@ class MonthlyReconciliationReportControllerISpec extends BaseISpec with WireMock
             aResponse()
               .withStatus(OK)
               .withHeader(CONTENT_TYPE, JSON)
-              .withBody("""{"taxYear":"2026-27","month":10,"reportingWindowStart":"2050-05-20T00:00:00Z","reportingWindowEnd":"2050-06-19T23:59:59Z","resolvedAt":"2050-05-19T23:59:59Z"}""")
+              .withBody(
+                """{"taxYear":"2026-27","month":10,"reportingWindowStart":"2050-05-20T00:00:00Z","reportingWindowEnd":"2050-06-19T23:59:59Z","resolvedAt":"2050-05-19T23:59:59Z"}"""
+              )
           )
       )
       val nextPeriod = route(app, FakeRequest(POST, callbackPath).withHeaders(AUTHORIZATION -> callbackAuth)).get
@@ -249,11 +366,15 @@ class MonthlyReconciliationReportControllerISpec extends BaseISpec with WireMock
         aResponse()
           .withStatus(OK)
           .withHeader(CONTENT_TYPE, JSON)
-          .withBody("""{"taxYear":"2026-27","month":9,"reportingWindowStart":"2050-04-20T00:00:00Z","reportingWindowEnd":"not-an-instant","resolvedAt":"2050-05-19T23:59:59Z"}"""),
+          .withBody(
+            """{"taxYear":"2026-27","month":9,"reportingWindowStart":"2050-04-20T00:00:00Z","reportingWindowEnd":"not-an-instant","resolvedAt":"2050-05-19T23:59:59Z"}"""
+          ),
         aResponse()
           .withStatus(OK)
           .withHeader(CONTENT_TYPE, JSON)
-          .withBody("""{"taxYear":"2026-27","month":9,"reportingWindowStart":"2050-04-20T00:00:00Z","reportingWindowEnd":2537222399,"resolvedAt":"2050-05-19T23:59:59Z"}"""),
+          .withBody(
+            """{"taxYear":"2026-27","month":9,"reportingWindowStart":"2050-04-20T00:00:00Z","reportingWindowEnd":2537222399,"resolvedAt":"2050-05-19T23:59:59Z"}"""
+          ),
         aResponse()
           .withStatus(OK)
           .withHeader(CONTENT_TYPE, JSON)
