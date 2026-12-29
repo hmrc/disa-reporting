@@ -18,7 +18,9 @@ package uk.gov.hmrc.disareporting.services.monthly
 
 import play.api.Logging
 import uk.gov.hmrc.disareporting.connectors.monthly.{MonthlyReconciliationReportHipConnector, MonthlyReturnSubmissionConnector}
+import uk.gov.hmrc.disareporting.models.monthly.MonthlyReconciliationReportCallback
 import uk.gov.hmrc.disareporting.repositories.monthly.MonthlyReconciliationReportCallbackRepository
+import uk.gov.hmrc.disareporting.utils.TimeSource
 import uk.gov.hmrc.http.{HeaderCarrier, HttpResponse}
 
 import javax.inject.{Inject, Singleton}
@@ -31,6 +33,7 @@ final class ReportingStatusUnavailable(cause: Throwable) extends RuntimeExceptio
 class MonthlyReconciliationReportService @Inject() (
   connector:           MonthlyReconciliationReportHipConnector,
   repository:          MonthlyReconciliationReportCallbackRepository,
+  timeSource:          TimeSource,
   submissionConnector: MonthlyReturnSubmissionConnector
 )(implicit ec:         ExecutionContext)
     extends Logging {
@@ -44,16 +47,27 @@ class MonthlyReconciliationReportService @Inject() (
   )(implicit hc: HeaderCarrier): Future[HttpResponse] =
     connector.getMonthlyReport(zReference, taxYear, month, cursor, limit)
 
+  def getLatestMonthlyReportCallback(zReference: String): Future[Option[MonthlyReconciliationReportCallback]] =
+    timeSource.instant(zReference).flatMap(repository.findLatestCallback(zReference, _))
+
   def handleMonthlyReportCallback(zReference: String)(implicit hc: HeaderCarrier): Future[Unit] =
     submissionConnector
       .getReportingPeriod(zReference)
       .recoverWith { case NonFatal(error) => Future.failed(new ReportingStatusUnavailable(error)) }
       .flatMap { period =>
-        repository.upsertCallbackReceived(zReference, period.taxYear, period.month, period.nextReportingWindowEnd).map { _ =>
-          logger.info(
-            s"[MonthlyReconciliationReportService][handleMonthlyReportCallback] Accepted reconciliation callback for $zReference, ${period.taxYear} month ${period.month}"
+        repository
+          .upsertCallbackReceived(
+            zReference,
+            period.taxYear,
+            period.month,
+            period.nextReportingWindowEnd,
+            timeSource.simulatedReceipt(period.resolvedAt)
           )
-        }
+          .map { _ =>
+            logger.info(
+              s"[MonthlyReconciliationReportService][handleMonthlyReportCallback] Accepted reconciliation callback for $zReference, ${period.taxYear} month ${period.month}"
+            )
+          }
       }
 
   def deleteCallbacks(zReferences: List[String]): Future[Unit] = repository.deleteByZReferences(zReferences)

@@ -1,0 +1,16 @@
+meta {
+  name: 03-400-invalid-z-reference
+  type: http
+  seq: 3
+}
+
+get {
+  url: {{API_BASE}}/monthly/not-a-reference/callbacks/reconciliation/latest
+  body: none
+  auth: none
+}
+
+assert {
+  res.status: eq 400
+  res.body.code: eq INVALID_Z_REFERENCE
+}

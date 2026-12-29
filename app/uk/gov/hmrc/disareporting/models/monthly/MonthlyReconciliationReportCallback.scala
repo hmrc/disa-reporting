@@ -20,6 +20,7 @@ import play.api.libs.json.*
 import uk.gov.hmrc.mongo.play.json.formats.MongoJavatimeFormats
 
 import java.time.Instant
+import java.time.format.DateTimeFormatter
 
 enum MonthlyReconciliationReportState(val value: String) {
   case CALLBACK_RECEIVED extends MonthlyReconciliationReportState(MonthlyReconciliationReportState.callbackReceived)
@@ -60,4 +61,25 @@ final case class MonthlyReconciliationReportCallback(
 object MonthlyReconciliationReportCallback {
   implicit val instantFormat: Format[Instant]                              = MongoJavatimeFormats.instantFormat
   implicit val format:        OFormat[MonthlyReconciliationReportCallback] = Json.format[MonthlyReconciliationReportCallback]
+}
+
+final case class MonthlyReconciliationReportCallbackResponseStatus(state: MonthlyReconciliationReportState, date: Instant)
+
+object MonthlyReconciliationReportCallbackResponseStatus {
+  implicit val instantWrites: Writes[Instant] = Writes(instant => JsString(DateTimeFormatter.ISO_INSTANT.format(instant)))
+  implicit val writes: OWrites[MonthlyReconciliationReportCallbackResponseStatus] =
+    Json.writes[MonthlyReconciliationReportCallbackResponseStatus]
+}
+
+final case class MonthlyReconciliationReportCallbackResponse(
+  zReference: String,
+  taxYear:    String,
+  month:      Int,
+  status:     MonthlyReconciliationReportCallbackResponseStatus,
+  expiresAt:  Instant
+)
+
+object MonthlyReconciliationReportCallbackResponse {
+  implicit val instantWrites: Writes[Instant]                                      = MonthlyReconciliationReportCallbackResponseStatus.instantWrites
+  implicit val writes:        OWrites[MonthlyReconciliationReportCallbackResponse] = Json.writes[MonthlyReconciliationReportCallbackResponse]
 }

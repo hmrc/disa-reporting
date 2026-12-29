@@ -18,16 +18,16 @@ package uk.gov.hmrc.disareporting.controllers.monthly
 
 import play.api.Logging
 import play.api.http.HeaderNames.CONTENT_TYPE
-import play.api.libs.json.JsResultException
+import play.api.libs.json.Json
 import play.api.mvc.*
-import com.fasterxml.jackson.core.JsonProcessingException
 import uk.gov.hmrc.disareporting.config.AppConfig
 import uk.gov.hmrc.disareporting.controllers.actions.BasicAuthenticationAuthAction
+import uk.gov.hmrc.disareporting.models.monthly.{MonthlyReconciliationReportCallbackResponse, MonthlyReconciliationReportCallbackResponseStatus}
 import uk.gov.hmrc.disareporting.services.monthly.{MonthlyReconciliationReportService, ReportingStatusUnavailable}
-import uk.gov.hmrc.disareporting.utils.ResultsUtil
-import uk.gov.hmrc.disareporting.validators.ZReferenceValidator
+import uk.gov.hmrc.disareporting.utils.LoggingUtil
 import uk.gov.hmrc.disareporting.utils.ResultsUtil.*
-import uk.gov.hmrc.http.{HeaderCarrier, UpstreamErrorResponse}
+import uk.gov.hmrc.disareporting.validators.ZReferenceValidator
+import uk.gov.hmrc.http.HeaderCarrier
 import uk.gov.hmrc.play.bootstrap.backend.controller.BackendController
 import uk.gov.hmrc.play.http.HeaderCarrierConverter
 
@@ -73,7 +73,8 @@ class MonthlyReconciliationReportController @Inject() (
           service.handleMonthlyReportCallback(normalisedZReference).map(_ => NoContent).recover {
             case error: ReportingStatusUnavailable =>
               logger.warn(
-                s"[MonthlyReconciliationReportController][monthlyReportCallback] Could not resolve the reporting period for a reconciliation callback: ${upstreamFailureDetail(Option(error.getCause))}"
+                s"[MonthlyReconciliationReportController][monthlyReportCallback] Could not resolve the reporting period for a reconciliation callback: ${LoggingUtil
+                  .upstreamFailureDetail(Option(error.getCause))}"
               )
               reportingStatusUnavailable
             case NonFatal(error) =>
@@ -83,12 +84,32 @@ class MonthlyReconciliationReportController @Inject() (
       }
     }
 
-  private def upstreamFailureDetail(error: Option[Throwable]): String =
-    error match {
-      case Some(upstream: UpstreamErrorResponse) => s"upstream HTTP status ${upstream.statusCode}"
-      case Some(_: JsResultException)            => "invalid Submission response (Play JSON)"
-      case Some(_: JsonProcessingException)      => "invalid Submission response (Jackson JSON)"
-      case Some(other)                           => s"Submission failure (${other.getClass.getSimpleName})"
-      case None                                  => "Submission failure (unknown cause)"
+  def getLatestMonthlyReportCallback(zReference: String): Action[AnyContent] =
+    Action.async { _ =>
+      zReferenceValidator.normalise(zReference) match {
+        case None => Future.successful(invalidZReference)
+        case Some(normalisedZReference) =>
+          service
+            .getLatestMonthlyReportCallback(normalisedZReference)
+            .map {
+              case None => callbackNotFound
+              case Some(callback) =>
+                val response = MonthlyReconciliationReportCallbackResponse(
+                  zReference = callback.zReference,
+                  taxYear = callback.taxYear,
+                  month = callback.month,
+                  status = MonthlyReconciliationReportCallbackResponseStatus(callback.status.state, callback.status.date),
+                  expiresAt = callback.expiresAt
+                )
+                Ok(Json.toJson(response))
+            }
+            .recover { case NonFatal(error) =>
+              logger.error(
+                "[MonthlyReconciliationReportController][getLatestMonthlyReportCallback] Could not retrieve a reconciliation callback",
+                error
+              )
+              internalServerError
+            }
+      }
     }
 }

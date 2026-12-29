@@ -1,0 +1,34 @@
+meta {
+  name: 01-200-get-callback
+  type: http
+  seq: 1
+}
+
+get {
+  url: {{API_BASE}}/monthly/{{zReference}}/callbacks/reconciliation/latest
+  body: none
+  auth: none
+}
+
+assert {
+  res.status: eq 200
+  res.body.zReference: eq {{expectedZReference}}
+  res.body.taxYear: eq {{expectedCallbackTaxYear}}
+  res.body.month: eq {{expectedCallbackMonthNumber}}
+  res.body.status.state: eq CALLBACK_RECEIVED
+}
+
+
+script:pre-request {
+  const callbackResponse = await bru.runRequest("monthly/reconciliation-report-callback/01-204-invoke-callback.bru");
+  if (callbackResponse.status !== 204) {
+    throw new Error(`Expected callback setup to return 204, received ${callbackResponse.status}`);
+  }
+
+  const monthNumber = Number(bru.interpolate("{{expectedCallbackMonth}}"));
+  if (!Number.isInteger(monthNumber) || monthNumber < 1 || monthNumber > 12) {
+    throw new Error(`Invalid expectedCallbackMonth: ${bru.interpolate("{{expectedCallbackMonth}}")}`);
+  }
+  bru.setVar("expectedCallbackMonthNumber", monthNumber);
+  bru.setVar("expectedZReference", bru.interpolate("{{zReference}}").trim().toUpperCase());
+}

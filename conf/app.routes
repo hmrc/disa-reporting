@@ -1,4 +1,5 @@
 # microservice specific routes
 
-GET    /monthly/:zReference/:taxYear/:month/results    uk.gov.hmrc.disareporting.controllers.monthly.MonthlyReconciliationReportController.getMonthlyReport(zReference: String, taxYear: String, month: String, cursor: Option[String], limit: Int ?= 200)
-POST   /monthly/:zReference/callbacks/reconciliation/   uk.gov.hmrc.disareporting.controllers.monthly.MonthlyReconciliationReportController.monthlyReportCallback(zReference: String)
+GET    /monthly/:zReference/:taxYear/:month/results                  uk.gov.hmrc.disareporting.controllers.monthly.MonthlyReconciliationReportController.getMonthlyReport(zReference: String, taxYear: String, month: String, cursor: Option[String], limit: Int ?= 200)
+POST   /monthly/:zReference/callbacks/reconciliation/                uk.gov.hmrc.disareporting.controllers.monthly.MonthlyReconciliationReportController.monthlyReportCallback(zReference: String)
+GET    /monthly/:zReference/callbacks/reconciliation/latest         uk.gov.hmrc.disareporting.controllers.monthly.MonthlyReconciliationReportController.getLatestMonthlyReportCallback(zReference: String)
