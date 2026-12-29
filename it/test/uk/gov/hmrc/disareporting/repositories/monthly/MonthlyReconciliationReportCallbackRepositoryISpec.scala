@@ -71,6 +71,7 @@ class MonthlyReconciliationReportCallbackRepositoryISpec
       status.get(stateField).asString().getValue mustBe callbackReceived
       status.get(dateField).asDateTime().getValue mustBe callbackAt.toEpochMilli
       documents.head.contains("lastCallbackAt") mustBe false
+      documents.head.contains("simulatedExpiresAt") mustBe false
 
       val report = await(repository.collection.find(filter).toFuture()).head
       report.status.state mustBe CALLBACK_RECEIVED

@@ -18,6 +18,7 @@ package uk.gov.hmrc.disareporting.testOnly
 
 import com.github.tomakehurst.wiremock.client.WireMock.{status as _, *}
 import org.mongodb.scala.ObservableFuture
+import org.mongodb.scala.bson.Document
 import play.api.test.FakeRequest
 import play.api.test.Helpers.*
 import uk.gov.hmrc.disareporting.BaseISpec
@@ -54,6 +55,8 @@ class TestOnlySubmissionTimeSourceISpec extends BaseISpec with WireMockSupport {
       status(route(app, request).get) mustBe NO_CONTENT
       val stored = await(reconciliationReportCallbackRepository.collection.find().toFuture()).head
       stored.expiresAt.isAfter(Instant.now()) mustBe true
+      val document = await(reconciliationReportCallbackRepository.collection.withDocumentClass[Document]().find().toFuture()).head
+      document.get("simulatedExpiresAt").get.asDateTime().getValue mustBe Instant.parse("2020-11-19T23:59:59Z").toEpochMilli
 
       setClock("""{"date":"2020-11-08"}""")
       val result = latest

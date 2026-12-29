@@ -21,6 +21,7 @@ import com.github.tomakehurst.wiremock.http.Fault
 import com.github.tomakehurst.wiremock.stubbing.Scenario
 import org.mongodb.scala.model.{IndexOptions, Indexes}
 import org.mongodb.scala.ObservableFuture
+import org.mongodb.scala.bson.Document
 import play.api.inject.bind
 import play.api.inject.guice.GuiceableModule
 import play.api.libs.json.Json
@@ -294,6 +295,8 @@ class MonthlyReconciliationReportControllerISpec extends BaseISpec with WireMock
       val stored = await(reconciliationReportCallbackRepository.collection.find().toFuture()).head
       stored.expiresAt mustBe Instant.parse("2050-05-19T23:59:59Z")
       stored.status.date mustBe fixedNow
+      val document = await(reconciliationReportCallbackRepository.collection.withDocumentClass[Document]().find().toFuture()).head
+      document.contains("simulatedExpiresAt") mustBe false
 
       val callbackResult = route(
         app,
@@ -310,6 +313,7 @@ class MonthlyReconciliationReportControllerISpec extends BaseISpec with WireMock
       (callback \ "expiresAt").as[String] mustBe "2050-05-19T23:59:59Z"
       verify(1, getRequestedFor(urlEqualTo(reportingStatusPath)))
       verify(0, getRequestedFor(urlPathMatching("/monthly/.*")))
+      verify(0, getRequestedFor(urlPathMatching("/disa-returns-submission/test-only/.*")))
 
       stubFor(
         get(urlEqualTo(reportingStatusPath))
