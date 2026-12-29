@@ -19,9 +19,11 @@ package uk.gov.hmrc.disareporting
 import play.api.{Configuration, Environment}
 import play.api.inject.{Binding, Module => AppModule}
 import uk.gov.hmrc.disareporting.config.{InternalAuthTokenInitialiser, InternalAuthTokenInitialiserImpl}
+import uk.gov.hmrc.disareporting.testOnly.TestOnlySubmissionTimeSource
+import uk.gov.hmrc.disareporting.utils.{SystemClock, TimeSource}
+import uk.gov.hmrc.disareporting.validators.{RegexZReferenceValidator, ZReferenceValidator}
 
 import java.time.Clock
-import uk.gov.hmrc.disareporting.validators.{RegexZReferenceValidator, ZReferenceValidator}
 
 class Module extends AppModule {
 
@@ -29,7 +31,13 @@ class Module extends AppModule {
     environment:   Environment,
     configuration: Configuration
   ): Seq[Binding[_]] =
-    bind[AppInitialiser].toSelf.eagerly() ::
+    val router = configuration.getOptional[String]("application.router").orElse(configuration.getOptional[String]("play.http.router"))
+    val timeSource =
+      if (router.contains("testOnlyDoNotUseInAppConf.Routes")) bind[TimeSource].to[TestOnlySubmissionTimeSource]
+      else bind[TimeSource].to[SystemClock]
+
+    timeSource ::
+      bind[AppInitialiser].toSelf.eagerly() ::
       bind[InternalAuthTokenInitialiser].to[InternalAuthTokenInitialiserImpl] ::
       bind[Clock].toInstance(Clock.systemDefaultZone) ::
       bind[ZReferenceValidator].to[RegexZReferenceValidator] ::

@@ -54,7 +54,9 @@ class MonthlyReconciliationReportCallbackRepository @Inject() (
 
   private val fiscalMonthRankField = "fiscalMonthRank"
 
-  def findLatestCallback(zReference: String): Future[Option[MonthlyReconciliationReportCallback]] =
+  private val simulatedExpiryField = "simulatedExpiresAt"
+
+  def findLatestCallback(zReference: String, now: Instant): Future[Option[MonthlyReconciliationReportCallback]] =
     initialised.flatMap { _ =>
       // Rotate calendar months so April sorts first and March sorts last within a tax year.
       val fiscalMonthRank = BsonDocument(
@@ -69,12 +71,12 @@ class MonthlyReconciliationReportCallbackRepository @Inject() (
         )
       )
       val pipeline: Seq[Bson] = Seq(
-        Aggregates.`match`(
-          Filters.and(
-            Filters.equal(zReferenceField, zReference),
-            Filters.gt(expiresAtField, BsonDateTime(Instant.now(clock).toEpochMilli))
-          )
+        Aggregates.`match`(Filters.equal(zReferenceField, zReference)),
+        // Mongo TTL uses wall time. Restore the simulated deadline before filtering and returning test records.
+        Aggregates.addFields(
+          Field(expiresAtField, BsonDocument("$ifNull" -> BsonArray(BsonString("$" + simulatedExpiryField), BsonString("$" + expiresAtField))))
         ),
+        Aggregates.`match`(Filters.gt(expiresAtField, BsonDateTime(now.toEpochMilli))),
         Aggregates.addFields(Field(fiscalMonthRankField, fiscalMonthRank)),
         Aggregates.sort(Sorts.descending(taxYearField, fiscalMonthRankField)),
         Aggregates.limit(1),
@@ -86,13 +88,27 @@ class MonthlyReconciliationReportCallbackRepository @Inject() (
         .headOption()
     }
 
-  def upsertCallbackReceived(zReference: String, taxYear: String, month: Int, expiresAt: Instant): Future[Unit] = {
-    val callbackAt    = Instant.now(clock).truncatedTo(MILLIS)
+  def upsertCallbackReceived(
+    zReference:       String,
+    taxYear:          String,
+    month:            Int,
+    expiresAt:        Instant,
+    simulatedReceipt: Option[Instant] = None
+  ): Future[Unit] = {
+    val wallTime      = clock.instant()
+    val callbackAt    = simulatedReceipt.getOrElse(wallTime).truncatedTo(MILLIS)
     val initialStatus = Codecs.toBson(MonthlyReconciliationReportCallbackStatus(MonthlyReconciliationReportState.CALLBACK_RECEIVED, callbackAt))
-    val update = Updates.combine(
-      Updates.setOnInsert(statusField, initialStatus),
-      Updates.setOnInsert(expiresAtField, BsonDateTime(expiresAt.toEpochMilli))
-    )
+    val deadline      = BsonDateTime(expiresAt.toEpochMilli)
+    val expiryUpdate = simulatedReceipt match {
+      case None => Updates.setOnInsert(expiresAtField, deadline)
+      case Some(received) =>
+        val cleanupAt = wallTime.plusMillis(MILLIS.between(received, expiresAt))
+        Updates.combine(
+          Updates.setOnInsert(simulatedExpiryField, deadline),
+          Updates.setOnInsert(expiresAtField, BsonDateTime(cleanupAt.toEpochMilli))
+        )
+    }
+    val update = Updates.combine(Updates.setOnInsert(statusField, initialStatus), expiryUpdate)
 
     initialised.flatMap { _ =>
       collection

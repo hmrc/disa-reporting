@@ -51,6 +51,28 @@ When no unexpired callback exists, the endpoint returns `404 CALLBACK_NOT_FOUND`
 `400 INVALID_Z_REFERENCE`. General failures return `500 INTERNAL_SERVER_ERROR`. Errors use the standard
 `{"code":"...","message":"..."}` shape.
 
+### Test-only reporting clock
+
+Start both Reporting and Submission with `-Dapplication.router=testOnlyDoNotUseInAppConf.Routes`.
+Set the client date with `PUT /disa-returns-submission/test-only/overrides` on Submission (local port 12103).
+
+```json
+{"zReferences":["Z1234"],"clock":{"date":"2020-10-20"}}
+```
+
+Send the callback for Z1234. Submission supplies September as the report month and Reporting stores the receipt
+at the simulated time. Change the same override to 2020-11-08 and read the latest callback. With the default
+window, the report expires on 19 November (11 days left). On 20 November the same lookup returns 404.
+
+The test router reads Submission's per-client override on each lookup. A null clock uses system time.
+A failed override request fails the lookup. MongoDB still runs on real time, so the test router stores the
+simulated deadline separately and schedules TTL cleanup after the equivalent elapsed time. Production uses
+the system clock and the existing TTL deadline without calling the overrides endpoint.
+
+Clean up the callback and send `{"zReferences":["Z1234"]}` to
+`POST /disa-returns-submission/test-only/overrides/delete` after each test. Repeated callbacks for the same
+client and period preserve the first receipt and expiry.
+
 ### Test-only callback cleanup
 
 `POST /test-only/monthly/callbacks/reconciliation/cleanup` is a test-only endpoint with no auth. Pass a list of Z-References;
