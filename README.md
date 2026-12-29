@@ -73,6 +73,36 @@ Clean up the callback and send `{"zReferences":["Z1234"]}` to
 `POST /disa-returns-submission/test-only/overrides/delete` after each test. Repeated callbacks for the same
 client and period preserve the first receipt and expiry.
 
+### Test-only callback
+
+With the test router enabled, send one or more Z-references after setting the Submission clock
+and before advancing it for the portal check. The body has the same shape as the cleanup request.
+
+```sh
+curl -i -X POST http://localhost:12107/test-only/monthly/callbacks/reconciliation/ \
+  -H 'Content-Type: application/json' \
+  -d '{"zReferences":["Z1234","Z5678"]}'
+```
+
+In Bruno, run `test-only/monthly/02-204-invoke-callback` with the Local environment.
+It uses `zReference` and `secondZReference`. For one client, remove the second entry from the request body.
+Use the same list in the cleanup request after the test.
+
+Reporting rejects empty or invalid lists with 400 before processing any callbacks. It normalises and
+deduplicates references, then runs the standard callback service for one client at a time in request order.
+Each client uses its own Submission reporting period.
+
+A successful batch returns 204. Successful writes are retained if other callbacks fail. A storage
+failure returns 500, otherwise a Submission failure returns 502. Both include `failedZReferences`
+so you can retry just those references. For example, if only Z5678 fails, the response might be
+
+```json
+{"code":"REPORTING_STATUS_UNAVAILABLE","message":"Reporting status unavailable","failedZReferences":["Z5678"]}
+```
+
+The test endpoint requires no HIP credentials. The production router returns 404 for this test path.
+The standard callback still requires Basic authentication on both routers.
+
 ### Test-only callback cleanup
 
 `POST /test-only/monthly/callbacks/reconciliation/cleanup` is a test-only endpoint with no auth. Pass a list of Z-References;

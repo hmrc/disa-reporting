@@ -1,0 +1,21 @@
+meta {
+  name: 02-204-invoke-callback
+  type: http
+  seq: 2
+}
+
+post {
+  url: {{API_BASE}}/test-only/monthly/callbacks/reconciliation/
+  body: json
+  auth: none
+}
+
+body:json {
+  {
+    "zReferences": ["{{zReference}}", "{{secondZReference}}"]
+  }
+}
+
+assert {
+  res.status: eq 204
+}

@@ -412,6 +412,14 @@ class MonthlyReconciliationReportControllerISpec extends BaseISpec with WireMock
     }
   }
 
+  "POST test-only monthly callback route" should {
+    "return 404 in the production application" in {
+      status(
+        route(app, FakeRequest(POST, "/test-only/monthly/callbacks/reconciliation/").withJsonBody(Json.obj("zReferences" -> Json.arr("Z9876")))).get
+      ) mustBe NOT_FOUND
+    }
+  }
+
   "POST test-only monthly callback cleanup route" should {
     "return 404 in the production application" in {
       status(
